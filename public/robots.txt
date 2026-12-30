@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /account
+Disallow: /editor
+Disallow: /admin
+Disallow: /onboarding
+Disallow: /design-system
+
+Sitemap: https://ais-pre-npv63ct53nulo4gpagawk3-904311468014.europe-west2.run.app/sitemap.xml
+

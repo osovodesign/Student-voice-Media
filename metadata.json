@@ -1,0 +1,8 @@
+{
+  "name": "Student Voice Media",
+  "description": "Your Campus. Your Stories. Your Voice. Digital campus media and student community platform for Southern Delta University across Ozoro and Orerokpe.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

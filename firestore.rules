@@ -1,0 +1,1681 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // GLOBAL DEFAULT-DENY SAFETY NET
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // PRIMITIVE HELPERS
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 2 && slug.size() <= 80 && slug.matches('^[a-z0-9-]+$');
+    }
+
+    function isValidArticleSlug(slug) {
+      return slug is string && slug.size() >= 3 && slug.size() <= 120 && slug.matches('^[a-z0-9-]+$');
+    }
+
+    function isValidUsername(username) {
+      return username is string && username.size() >= 3 && username.size() <= 24 && username.matches('^[a-zA-Z0-9_]+$');
+    }
+
+    function isValidUsernameLower(usernameLower) {
+      return usernameLower is string && usernameLower.size() >= 3 && usernameLower.size() <= 24 && usernameLower.matches('^[a-z0-9_]+$');
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalSafeUrl(data, field, maxLen) {
+      return !(field in data)
+        || (
+          data[field] is string
+          && data[field].size() <= maxLen
+          && (data[field] == '' || data[field].matches('^https://.+') || data[field].matches('^/assets/.+'))
+        );
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'osovoyoronogheneovo@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (
+          isVerifiedUser()
+          && exists(/databases/$(database)/documents/userRoles/$(request.auth.uid))
+          && get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.globalAdmin == true
+        );
+    }
+
+    function isEditorForUniversity(universityId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/userRoles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.roles.hasAny(['editor', 'admin'])
+        && get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.universityScopes.hasAny([universityId]);
+    }
+
+    function isContributor() {
+      return isBootstrappedAdmin()
+        || (
+          isVerifiedUser()
+          && exists(/databases/$(database)/documents/userRoles/$(request.auth.uid))
+          && get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.roles.hasAny(['contributor', 'correspondent', 'editor', 'admin'])
+        );
+    }
+
+    function hasValidOptionalCampusRef(data) {
+      return (!('universityId' in data) || data.universityId == '' || exists(/databases/$(database)/documents/universities/$(data.universityId)))
+        && (
+          !('campusId' in data)
+          || data.campusId == ''
+          || (
+            ('universityId' in data)
+            && data.universityId != ''
+            && exists(/databases/$(database)/documents/campuses/$(data.campusId))
+            && get(/databases/$(database)/documents/campuses/$(data.campusId)).data.universityId == data.universityId
+          )
+        );
+    }
+
+    // =========================================================================
+    // ENTITY VALIDATION BLUEPRINTS
+    // =========================================================================
+    function isValidUniversity(data) {
+      return data.keys().hasAll(['name', 'slug', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'shortName', 'description', 'status', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && isValidSlug(data.slug)
+        && isOptionalString(data, 'shortName', 24)
+        && isOptionalString(data, 'description', 500)
+        && data.status in ['active', 'inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCampus(data) {
+      return data.keys().hasAll(['universityId', 'name', 'slug', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['universityId', 'name', 'slug', 'locationLabel', 'description', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.universityId)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && isValidSlug(data.slug)
+        && isOptionalString(data, 'locationLabel', 160)
+        && isOptionalString(data, 'description', 500)
+        && data.status in ['active', 'inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'shortLabel', 'slug', 'sortOrder', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'shortLabel', 'slug', 'description', 'sortOrder', 'status', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.shortLabel is string && data.shortLabel.size() >= 2 && data.shortLabel.size() <= 40
+        && isValidSlug(data.slug)
+        && isOptionalString(data, 'description', 400)
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100
+        && data.status in ['active', 'inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'username',
+          'usernameLower',
+          'accountType',
+          'profileVisibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'username',
+          'usernameLower',
+          'displayName',
+          'bio',
+          'avatarUrl',
+          'accountType',
+          'universityId',
+          'campusId',
+          'profileVisibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && isValidUsername(data.username)
+        && isValidUsernameLower(data.usernameLower)
+        && data.usernameLower == data.username.lower()
+        && isOptionalString(data, 'displayName', 60)
+        && isOptionalString(data, 'bio', 300)
+        && isOptionalSafeUrl(data, 'avatarUrl', 500)
+        && data.accountType in ['sdu_student', 'graduate_alumnus', 'university_staff', 'general_community']
+        && isOptionalString(data, 'universityId', 128)
+        && isOptionalString(data, 'campusId', 128)
+        && data.profileVisibility in ['public', 'limited']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameClaim(data) {
+      return data.keys().hasAll(['uid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'createdAt'])
+        && isValidId(data.uid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPrivateUser(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'emailVerified',
+          'accountStatus',
+          'termsAcceptedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'emailVerified',
+          'accountStatus',
+          'termsAcceptedAt',
+          'createdAt',
+          'updatedAt',
+          'lastLoginAt'
+        ])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.emailVerified is bool
+        && data.accountStatus in ['active', 'suspended', 'pending_deletion', 'deleted']
+        && data.termsAcceptedAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp);
+    }
+
+    function isValidUserRoleRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'roles', 'universityScopes', 'globalAdmin', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'roles', 'universityScopes', 'globalAdmin', 'updatedBy', 'updatedAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.roles is list
+        && data.roles.size() >= 1 && data.roles.size() <= 5
+        && data.roles.hasOnly(['member', 'contributor', 'correspondent', 'editor', 'admin'])
+        && data.universityScopes is list
+        && data.universityScopes.size() <= 10
+        && (data.universityScopes.size() == 0 || data.universityScopes[0] is string)
+        && data.globalAdmin is bool
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCorrespondentAssignment(data) {
+      return data.keys().hasAll(['uid', 'universityId', 'campusId', 'status', 'assignedBy', 'assignedAt'])
+        && data.keys().hasOnly(['uid', 'universityId', 'campusId', 'status', 'assignedBy', 'assignedAt', 'endedAt'])
+        && isValidId(data.uid)
+        && isValidId(data.universityId)
+        && isValidId(data.campusId)
+        && data.status in ['active', 'paused', 'ended']
+        && isValidId(data.assignedBy)
+        && data.assignedAt is timestamp
+        && (!('endedAt' in data) || data.endedAt is timestamp);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorRoleSnapshot', 'action', 'targetType', 'targetId', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorRoleSnapshot', 'universityId', 'action', 'targetType', 'targetId', 'reason', 'createdAt'])
+        && isValidId(data.actorUid)
+        && data.actorRoleSnapshot is string && data.actorRoleSnapshot.size() >= 2 && data.actorRoleSnapshot.size() <= 40
+        && isOptionalString(data, 'universityId', 128)
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 40
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && isOptionalString(data, 'reason', 400)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['key', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['key', 'seeded', 'defaultUniversityId', 'updatedBy', 'updatedAt'])
+        && data.key is string && data.key.size() >= 2 && data.key.size() <= 64
+        && (!('seeded' in data) || data.seeded is bool)
+        && isOptionalString(data, 'defaultUniversityId', 128)
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidArticle(data) {
+      return data.keys().hasAll([
+          'universityId',
+          'title',
+          'slug',
+          'summary',
+          'body',
+          'categoryId',
+          'authorUid',
+          'authorUsernameSnapshot',
+          'status',
+          'featured',
+          'pinned',
+          'readingTimeMinutes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'universityId',
+          'campusId',
+          'title',
+          'slug',
+          'summary',
+          'body',
+          'categoryId',
+          'authorUid',
+          'authorUsernameSnapshot',
+          'editorUid',
+          'coverImageUrl',
+          'coverImageCaption',
+          'coverImageAlt',
+          'media',
+          'status',
+          'featured',
+          'pinned',
+          'readingTimeMinutes',
+          'linkedSubmissionId',
+          'publishedAt',
+          'createdAt',
+          'updatedAt',
+          'viewCount',
+          'likeCount',
+          'commentCount'
+        ])
+        && isValidId(data.universityId)
+        && isOptionalString(data, 'campusId', 128)
+        && data.title is string && data.title.size() >= 5 && data.title.size() <= 180
+        && isValidArticleSlug(data.slug)
+        && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 420
+        && data.body is string && data.body.size() >= 20 && data.body.size() <= 30000
+        && isValidId(data.categoryId)
+        && isValidId(data.authorUid)
+        && isValidUsername(data.authorUsernameSnapshot)
+        && isOptionalString(data, 'editorUid', 128)
+        && isOptionalSafeUrl(data, 'coverImageUrl', 600)
+        && isOptionalString(data, 'coverImageCaption', 240)
+        && isOptionalString(data, 'coverImageAlt', 200)
+        && (
+          !('media' in data)
+          || (
+            data.media is list
+            && data.media.size() <= 6
+            && (data.media.size() == 0 || data.media[0] is map)
+          )
+        )
+        && data.status in ['draft', 'published', 'archived', 'unpublished']
+        && data.featured is bool
+        && data.pinned is bool
+        && data.readingTimeMinutes is number && data.readingTimeMinutes >= 1 && data.readingTimeMinutes <= 60
+        && isOptionalString(data, 'linkedSubmissionId', 128)
+        && (!('publishedAt' in data) || data.publishedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('viewCount' in data) || (data.viewCount is number && data.viewCount >= 0))
+        && (!('likeCount' in data) || (data.likeCount is number && data.likeCount >= 0))
+        && (!('commentCount' in data) || (data.commentCount is number && data.commentCount >= 0));
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'universityId',
+          'authorUid',
+          'authorUsernameSnapshot',
+          'categoryId',
+          'title',
+          'editorialDeclarationAccepted',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'universityId',
+          'campusId',
+          'authorUid',
+          'authorUsernameSnapshot',
+          'categoryId',
+          'title',
+          'summary',
+          'body',
+          'coverImageUrl',
+          'coverImageAlt',
+          'coverImageCaption',
+          'media',
+          'sources',
+          'editorialDeclarationAccepted',
+          'status',
+          'assignedEditorUid',
+          'editorFeedback',
+          'rejectionReason',
+          'linkedArticleId',
+          'submittedAt',
+          'reviewStartedAt',
+          'approvedAt',
+          'publishedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.universityId)
+        && isOptionalString(data, 'campusId', 128)
+        && isValidId(data.authorUid)
+        && isValidUsername(data.authorUsernameSnapshot)
+        && isValidId(data.categoryId)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 180
+        && isOptionalString(data, 'summary', 420)
+        && isOptionalString(data, 'body', 30000)
+        && isOptionalSafeUrl(data, 'coverImageUrl', 600)
+        && isOptionalString(data, 'coverImageAlt', 200)
+        && isOptionalString(data, 'coverImageCaption', 240)
+        && (
+          !('media' in data)
+          || (
+            data.media is list
+            && data.media.size() <= 6
+            && (data.media.size() == 0 || data.media[0] is map)
+          )
+        )
+        && (
+          !('sources' in data)
+          || (
+            data.sources is list
+            && data.sources.size() <= 10
+            && (data.sources.size() == 0 || data.sources[0] is map)
+          )
+        )
+        && data.editorialDeclarationAccepted is bool
+        && data.status in ['draft', 'submitted', 'under_review', 'revision_requested', 'approved', 'rejected', 'published']
+        && isOptionalString(data, 'assignedEditorUid', 128)
+        && isOptionalString(data, 'editorFeedback', 1500)
+        && isOptionalString(data, 'rejectionReason', 800)
+        && isOptionalString(data, 'linkedArticleId', 128)
+        && (!('submittedAt' in data) || data.submittedAt is timestamp)
+        && (!('reviewStartedAt' in data) || data.reviewStartedAt is timestamp)
+        && (!('approvedAt' in data) || data.approvedAt is timestamp)
+        && (!('publishedAt' in data) || data.publishedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isReadyToSubmit(data) {
+      return data.title.size() >= 5
+        && ('summary' in data && data.summary is string && data.summary.size() >= 10)
+        && ('body' in data && data.body is string && data.body.size() >= 20)
+        && data.editorialDeclarationAccepted == true
+        && ('submittedAt' in data && data.submittedAt == request.time);
+    }
+
+    function isValidSubmissionHistory(data) {
+      return data.keys().hasAll([
+          'submissionId',
+          'universityId',
+          'authorUid',
+          'actorUid',
+          'actorRoleSnapshot',
+          'action',
+          'toStatus',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'submissionId',
+          'universityId',
+          'authorUid',
+          'actorUid',
+          'actorRoleSnapshot',
+          'action',
+          'fromStatus',
+          'toStatus',
+          'feedback',
+          'createdAt'
+        ])
+        && isValidId(data.submissionId)
+        && isValidId(data.universityId)
+        && isValidId(data.authorUid)
+        && isValidId(data.actorUid)
+        && data.actorRoleSnapshot is string && data.actorRoleSnapshot.size() >= 2 && data.actorRoleSnapshot.size() <= 40
+        && data.action in ['created_draft', 'submitted', 'resubmitted', 'review_started', 'revision_requested', 'approved', 'rejected', 'published', 'note']
+        && isOptionalString(data, 'fromStatus', 40)
+        && data.toStatus in ['draft', 'submitted', 'under_review', 'revision_requested', 'approved', 'rejected', 'published']
+        && isOptionalString(data, 'feedback', 1500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInternalNote(data) {
+      return data.keys().hasAll(['submissionId', 'universityId', 'authorUid', 'authorUsernameSnapshot', 'body', 'createdAt'])
+        && data.keys().hasOnly(['submissionId', 'universityId', 'authorUid', 'authorUsernameSnapshot', 'body', 'createdAt'])
+        && isValidId(data.submissionId)
+        && isValidId(data.universityId)
+        && isValidId(data.authorUid)
+        && isValidUsername(data.authorUsernameSnapshot)
+        && data.body is string && data.body.size() >= 2 && data.body.size() <= 1500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientUid', 'universityId', 'type', 'title', 'message', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['recipientUid', 'universityId', 'type', 'title', 'message', 'targetPath', 'isRead', 'createdAt'])
+        && isValidId(data.recipientUid)
+        && isValidId(data.universityId)
+        && data.type in ['submission_review_started', 'submission_revision', 'submission_approved', 'submission_rejected', 'story_published']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 400
+        && (!('targetPath' in data) || (data.targetPath is string && data.targetPath.size() <= 240 && (data.targetPath == '' || data.targetPath.matches('^/.*'))))
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEditorialTransition(fromStatus, toStatus, nextData) {
+      return (
+        (fromStatus == 'submitted' && toStatus in ['under_review', 'revision_requested', 'rejected', 'approved'])
+        || (fromStatus == 'under_review' && toStatus in ['revision_requested', 'rejected', 'approved'])
+        || (fromStatus == 'revision_requested' && toStatus in ['under_review', 'rejected'])
+        || (fromStatus == 'approved' && toStatus in ['published', 'revision_requested', 'rejected'])
+        || (fromStatus == 'published' && toStatus == 'published' && isAdmin())
+      )
+      && (toStatus != 'revision_requested' || ('editorFeedback' in nextData && nextData.editorFeedback is string && nextData.editorFeedback.size() >= 10))
+      && (toStatus != 'rejected' || ('rejectionReason' in nextData && nextData.rejectionReason is string && nextData.rejectionReason.size() >= 10))
+      && (
+        toStatus != 'published'
+        || (
+          'linkedArticleId' in nextData
+          && nextData.linkedArticleId is string
+          && nextData.linkedArticleId.size() >= 3
+          && existsAfter(/databases/$(database)/documents/articles/$(nextData.linkedArticleId))
+          && getAfter(/databases/$(database)/documents/articles/$(nextData.linkedArticleId)).data.status == 'published'
+        )
+      );
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 254
+        && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function currentCount(data, field) {
+      return (field in data && data[field] is number) ? data[field] : 0;
+    }
+
+    function isValidLikeCountDelta(articleId) {
+      let prevCount = currentCount(existing(), 'likeCount');
+      let nextCount = currentCount(incoming(), 'likeCount');
+      let likePath = /databases/$(database)/documents/likes/$(articleId + '_' + request.auth.uid);
+      return existing().status == 'published'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['likeCount'])
+        && nextCount >= 0
+        && (
+          (nextCount == prevCount + 1 && !exists(likePath) && existsAfter(likePath))
+          || (nextCount == prevCount - 1 && exists(likePath) && !existsAfter(likePath))
+        );
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll([
+          'articleId',
+          'universityId',
+          'authorType',
+          'authorUsernameSnapshot',
+          'body',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'articleId',
+          'universityId',
+          'campusId',
+          'authorType',
+          'authorUid',
+          'authorUsernameSnapshot',
+          'body',
+          'status',
+          'moderatedBy',
+          'moderationReason',
+          'moderatedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.articleId)
+        && isValidId(data.universityId)
+        && isOptionalString(data, 'campusId', 128)
+        && data.authorType in ['member', 'guest']
+        && isOptionalString(data, 'authorUid', 128)
+        && data.authorUsernameSnapshot is string && data.authorUsernameSnapshot.size() >= 2 && data.authorUsernameSnapshot.size() <= 32
+        && data.body is string && data.body.size() >= 2 && data.body.size() <= 1500
+        && data.status in ['pending', 'visible', 'hidden', 'removed']
+        && isOptionalString(data, 'moderatedBy', 128)
+        && isOptionalString(data, 'moderationReason', 400)
+        && (!('moderatedAt' in data) || data.moderatedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGuestCommentPrivate(data, commentId) {
+      return data.keys().hasAll(['commentId', 'articleId', 'email', 'createdAt'])
+        && data.keys().hasOnly(['commentId', 'articleId', 'email', 'createdAt'])
+        && data.commentId == commentId
+        && isValidId(data.commentId)
+        && isValidId(data.articleId)
+        && isValidEmail(data.email)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidArticleLike(data, likeId) {
+      return data.keys().hasAll(['articleId', 'universityId', 'uid', 'createdAt'])
+        && data.keys().hasOnly(['articleId', 'universityId', 'uid', 'createdAt'])
+        && isValidId(data.articleId)
+        && isValidId(data.universityId)
+        && isValidId(data.uid)
+        && likeId == data.articleId + '_' + data.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidArticleBookmark(data, bookmarkId) {
+      return data.keys().hasAll(['articleId', 'articleSlug', 'universityId', 'uid', 'createdAt'])
+        && data.keys().hasOnly(['articleId', 'articleSlug', 'universityId', 'uid', 'createdAt'])
+        && isValidId(data.articleId)
+        && isValidArticleSlug(data.articleSlug)
+        && isValidId(data.universityId)
+        && isValidId(data.uid)
+        && bookmarkId == data.articleId + '_' + data.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'universityId',
+          'targetType',
+          'targetId',
+          'articleId',
+          'reason',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'universityId',
+          'targetType',
+          'targetId',
+          'articleId',
+          'reason',
+          'details',
+          'reporterUid',
+          'status',
+          'resolutionNote',
+          'resolvedBy',
+          'resolvedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.universityId)
+        && data.targetType in ['article', 'comment']
+        && isValidId(data.targetId)
+        && isValidId(data.articleId)
+        && data.reason in ['harassment', 'spam', 'misinformation', 'hate_speech', 'privacy', 'other']
+        && isOptionalString(data, 'details', 600)
+        && isOptionalString(data, 'reporterUid', 128)
+        && data.status in ['open', 'reviewing', 'actioned', 'dismissed']
+        && isOptionalString(data, 'resolutionNote', 500)
+        && isOptionalString(data, 'resolvedBy', 128)
+        && (!('resolvedAt' in data) || data.resolvedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCampusEvent(data) {
+      return data.keys().hasAll([
+          'universityId',
+          'title',
+          'summary',
+          'organizer',
+          'venue',
+          'startAt',
+          'status',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'universityId',
+          'campusId',
+          'title',
+          'summary',
+          'description',
+          'organizer',
+          'venue',
+          'startAt',
+          'endAt',
+          'imageUrl',
+          'publicContact',
+          'registrationUrl',
+          'status',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.universityId)
+        && isOptionalString(data, 'campusId', 128)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 320
+        && isOptionalString(data, 'description', 4000)
+        && data.organizer is string && data.organizer.size() >= 2 && data.organizer.size() <= 120
+        && data.venue is string && data.venue.size() >= 2 && data.venue.size() <= 160
+        && data.startAt is timestamp
+        && (!('endAt' in data) || data.endAt is timestamp)
+        && isOptionalSafeUrl(data, 'imageUrl', 600)
+        && isOptionalString(data, 'publicContact', 200)
+        && isOptionalSafeUrl(data, 'registrationUrl', 600)
+        && data.status in ['draft', 'published', 'archived']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentBusiness(data) {
+      return data.keys().hasAll([
+          'universityId',
+          'name',
+          'categoryLabel',
+          'summary',
+          'status',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'universityId',
+          'campusId',
+          'name',
+          'categoryLabel',
+          'summary',
+          'description',
+          'locationLabel',
+          'logoUrl',
+          'publicContact',
+          'websiteUrl',
+          'status',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.universityId)
+        && isOptionalString(data, 'campusId', 128)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.categoryLabel is string && data.categoryLabel.size() >= 2 && data.categoryLabel.size() <= 60
+        && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 320
+        && isOptionalString(data, 'description', 4000)
+        && isOptionalString(data, 'locationLabel', 160)
+        && isOptionalSafeUrl(data, 'logoUrl', 600)
+        && isOptionalString(data, 'publicContact', 200)
+        && isOptionalSafeUrl(data, 'websiteUrl', 600)
+        && data.status in ['draft', 'published', 'archived']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // INSTITUTIONS, CAMPUSES & CATEGORIES
+    // =========================================================================
+    match /universities/{universityId} {
+      allow get: if isValidId(universityId) && (isAdmin() || resource == null || existing().status == 'active');
+      allow list: if existing().status == 'active' || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(universityId)
+        && isValidUniversity(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(universityId)
+        && isValidUniversity(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'shortName', 'description', 'status', 'updatedAt'])
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /campuses/{campusId} {
+      allow get: if isValidId(campusId) && (isAdmin() || resource == null || existing().status == 'active');
+      allow list: if existing().status == 'active' || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(campusId)
+        && isValidCampus(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && existsAfter(/databases/$(database)/documents/universities/$(incoming().universityId));
+      allow update: if isVerifiedUser()
+        && isValidId(campusId)
+        && isValidCampus(incoming())
+        && incoming().universityId == existing().universityId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'locationLabel', 'description', 'status', 'updatedAt'])
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (isAdmin() || resource == null || existing().status == 'active');
+      allow list: if existing().status == 'active' || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shortLabel', 'slug', 'description', 'sortOrder', 'status', 'updatedAt'])
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // PUBLIC PROFILES & ATOMIC USERNAME CLAIMS
+    // =========================================================================
+    match /publicProfiles/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin() || (resource != null && existing().profileVisibility == 'public'));
+      allow list: if existing().profileVisibility == 'public' || isAdmin();
+
+      allow create: if isVerifiedOwner(uid)
+        && isValidId(uid)
+        && isValidPublicProfile(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && hasValidOptionalCampusRef(incoming())
+        && existsAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower))
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)).data.uid == request.auth.uid;
+
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && isValidPublicProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && hasValidOptionalCampusRef(incoming())
+        && (
+          // Action 1: Owner updates editable profile metadata (username unchanged)
+          (
+            isVerifiedOwner(uid)
+            && incoming().username == existing().username
+            && incoming().usernameLower == existing().usernameLower
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'bio',
+              'avatarUrl',
+              'accountType',
+              'universityId',
+              'campusId',
+              'profileVisibility',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Owner atomically transfers username claim
+          (
+            isVerifiedOwner(uid)
+            && incoming().usernameLower != existing().usernameLower
+            && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'usernameLower', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower))
+            && getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)).data.uid == request.auth.uid
+          )
+          ||
+          // Action 3: Admin override
+          (
+            isAdmin()
+            && incoming().username == existing().username
+            && incoming().usernameLower == existing().usernameLower
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'bio',
+              'accountType',
+              'universityId',
+              'campusId',
+              'profileVisibility',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    match /usernames/{usernameLower} {
+      allow get: if isValidUsernameLower(usernameLower);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidUsernameLower(usernameLower)
+        && isValidUsernameClaim(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/publicProfiles/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)).data.usernameLower == usernameLower;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidUsernameLower(usernameLower)
+        && (
+          (
+            existing().uid == request.auth.uid
+            && existsAfter(/databases/$(database)/documents/publicProfiles/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)).data.usernameLower != usernameLower
+          )
+          || isAdmin()
+        );
+    }
+
+    // =========================================================================
+    // PRIVATE USERS (STRICT PII ISOLATION)
+    // =========================================================================
+    match /privateUsers/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedOwner(uid)
+        && isValidId(uid)
+        && isValidPrivateUser(incoming(), uid)
+        && incoming().email == request.auth.token.email
+        && incoming().accountStatus == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().termsAcceptedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && isValidPrivateUser(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().termsAcceptedAt == existing().termsAcceptedAt
+        && incoming().updatedAt == request.time
+        && (existing().accountStatus != 'deleted' || isAdmin())
+        && (
+          // Action 1: Owner updates verification/login metadata only
+          (
+            isVerifiedOwner(uid)
+            && incoming().accountStatus == existing().accountStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly(['emailVerified', 'lastLoginAt', 'updatedAt'])
+          )
+          ||
+          // Action 2: Admin manages account status
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['accountStatus', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // TRUSTED ROLES & CORRESPONDENT ASSIGNMENTS
+    // =========================================================================
+    match /userRoles/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && isValidUserRoleRecord(incoming(), uid)
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Regular verified user initializes default non-privileged member role
+          (
+            isVerifiedOwner(uid)
+            && incoming().roles == ['member']
+            && incoming().universityScopes == ['sdu']
+            && incoming().globalAdmin == false
+            && incoming().updatedBy == request.auth.uid
+          )
+          ||
+          // Action 2: Admin creates role record for any user
+          (
+            isAdmin()
+            && incoming().updatedBy == request.auth.uid
+          )
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && isValidUserRoleRecord(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['roles', 'universityScopes', 'globalAdmin', 'updatedBy', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if false;
+    }
+
+    match /correspondentAssignments/{assignmentId} {
+      allow get: if isValidId(assignmentId)
+        && (
+          isAdmin()
+          || (
+            resource != null
+            && (
+              isEditorForUniversity(existing().universityId)
+              || (isSignedIn() && existing().uid == request.auth.uid)
+            )
+          )
+        );
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(assignmentId)
+        && isValidCorrespondentAssignment(incoming())
+        && incoming().assignedBy == request.auth.uid
+        && incoming().assignedAt == request.time
+        && isAdmin()
+        && exists(/databases/$(database)/documents/universities/$(incoming().universityId))
+        && exists(/databases/$(database)/documents/campuses/$(incoming().campusId))
+        && get(/databases/$(database)/documents/campuses/$(incoming().campusId)).data.universityId == incoming().universityId;
+
+      allow update: if isVerifiedUser()
+        && isValidId(assignmentId)
+        && isValidCorrespondentAssignment(incoming())
+        && incoming().uid == existing().uid
+        && incoming().universityId == existing().universityId
+        && incoming().campusId == existing().campusId
+        && incoming().assignedBy == existing().assignedBy
+        && incoming().assignedAt == existing().assignedAt
+        && (existing().status != 'ended' || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endedAt'])
+        && isAdmin();
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // ARTICLES (EDITORIAL-CONTROLLED PUBLIC MEDIA)
+    // =========================================================================
+    match /articles/{articleId} {
+      allow get: if isValidId(articleId)
+        && (
+          isAdmin()
+          || resource == null
+          || existing().status == 'published'
+          || isEditorForUniversity(existing().universityId)
+        );
+      allow list: if existing().status == 'published'
+        || isAdmin()
+        || isEditorForUniversity(existing().universityId);
+
+      allow create: if isVerifiedUser()
+        && isValidId(articleId)
+        && isValidArticle(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().status != 'published' || incoming().publishedAt == request.time)
+        && (!('editorUid' in incoming()) || incoming().editorUid == '' || incoming().editorUid == request.auth.uid || isAdmin())
+        && (!('viewCount' in incoming()) || incoming().viewCount == 0)
+        && (!('likeCount' in incoming()) || incoming().likeCount == 0)
+        && (!('commentCount' in incoming()) || incoming().commentCount == 0)
+        && (isAdmin() || isEditorForUniversity(incoming().universityId))
+        && exists(/databases/$(database)/documents/universities/$(incoming().universityId))
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId))
+        && hasValidOptionalCampusRef(incoming());
+
+      allow update: if isVerifiedUser()
+        && isValidId(articleId)
+        && isValidArticle(incoming())
+        && incoming().universityId == existing().universityId
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action 1: Scoped editor or admin updates article content, publication status, or curation flags
+          (
+            (isAdmin() || isEditorForUniversity(existing().universityId))
+            && incoming().updatedAt == request.time
+            && (incoming().status != 'published' || (('publishedAt' in existing()) ? incoming().publishedAt == existing().publishedAt : incoming().publishedAt == request.time))
+            && (!('editorUid' in incoming()) || incoming().editorUid == '' || incoming().editorUid == request.auth.uid || isAdmin())
+            && (existing().status != 'archived' || isAdmin())
+            && (incoming().categoryId == existing().categoryId || exists(/databases/$(database)/documents/categories/$(incoming().categoryId)))
+            && hasValidOptionalCampusRef(incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'campusId',
+              'title',
+              'slug',
+              'summary',
+              'body',
+              'categoryId',
+              'authorUsernameSnapshot',
+              'editorUid',
+              'coverImageUrl',
+              'coverImageCaption',
+              'coverImageAlt',
+              'media',
+              'status',
+              'featured',
+              'pinned',
+              'readingTimeMinutes',
+              'publishedAt',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Verified member atomically toggles their own deterministic like record (+1 / -1)
+          isValidLikeCountDelta(articleId)
+          ||
+          // Action 3: Scoped editor or admin adjusts commentCount by +1 / -1 during moderation
+          (
+            (isAdmin() || isEditorForUniversity(existing().universityId))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['commentCount'])
+            && currentCount(incoming(), 'commentCount') >= 0
+            && (
+              currentCount(incoming(), 'commentCount') == currentCount(existing(), 'commentCount') + 1
+              || currentCount(incoming(), 'commentCount') == currentCount(existing(), 'commentCount') - 1
+            )
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // SUBMISSIONS & APPEND-ONLY CONTRIBUTOR-VISIBLE HISTORY
+    // =========================================================================
+    match /submissions/{submissionId} {
+      allow get: if isValidId(submissionId)
+        && isVerifiedUser()
+        && (
+          isAdmin()
+          || resource == null
+          || existing().authorUid == request.auth.uid
+          || (isEditorForUniversity(existing().universityId) && existing().status != 'draft')
+        );
+      allow list: if isVerifiedUser()
+        && (
+          isAdmin()
+          || existing().authorUid == request.auth.uid
+          || (isEditorForUniversity(existing().universityId) && existing().status != 'draft')
+        );
+
+      allow create: if isContributor()
+        && isValidId(submissionId)
+        && isValidSubmission(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().status in ['draft', 'submitted']
+        && (incoming().status != 'submitted' || isReadyToSubmit(incoming()))
+        && !('assignedEditorUid' in incoming())
+        && !('editorFeedback' in incoming())
+        && !('rejectionReason' in incoming())
+        && !('linkedArticleId' in incoming())
+        && !('reviewStartedAt' in incoming())
+        && !('approvedAt' in incoming())
+        && !('publishedAt' in incoming())
+        && exists(/databases/$(database)/documents/universities/$(incoming().universityId))
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId))
+        && hasValidOptionalCampusRef(incoming());
+
+      allow update: if isVerifiedUser()
+        && isValidId(submissionId)
+        && isValidSubmission(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().universityId == existing().universityId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (incoming().categoryId == existing().categoryId || exists(/databases/$(database)/documents/categories/$(incoming().categoryId)))
+        && hasValidOptionalCampusRef(incoming())
+        && (
+          // Action 1: Author edits private draft or revision-requested submission without changing status
+          (
+            isContributor()
+            && existing().authorUid == request.auth.uid
+            && existing().status in ['draft', 'revision_requested']
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'campusId',
+              'categoryId',
+              'title',
+              'summary',
+              'body',
+              'coverImageUrl',
+              'coverImageAlt',
+              'coverImageCaption',
+              'media',
+              'sources',
+              'editorialDeclarationAccepted',
+              'authorUsernameSnapshot',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Author submits draft or resubmits revision-requested submission for review
+          (
+            isContributor()
+            && existing().authorUid == request.auth.uid
+            && existing().status in ['draft', 'revision_requested']
+            && incoming().status == 'submitted'
+            && isReadyToSubmit(incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'campusId',
+              'categoryId',
+              'title',
+              'summary',
+              'body',
+              'coverImageUrl',
+              'coverImageAlt',
+              'coverImageCaption',
+              'media',
+              'sources',
+              'editorialDeclarationAccepted',
+              'authorUsernameSnapshot',
+              'status',
+              'submittedAt',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 3: Scoped editor or admin review workflow update with state machine checks
+          (
+            (isAdmin() || (isEditorForUniversity(existing().universityId) && existing().authorUid != request.auth.uid))
+            && existing().status != 'draft'
+            && (existing().status != 'published' || isAdmin())
+            && isValidEditorialTransition(existing().status, incoming().status, incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'assignedEditorUid',
+              'editorFeedback',
+              'rejectionReason',
+              'linkedArticleId',
+              'reviewStartedAt',
+              'approvedAt',
+              'publishedAt',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(submissionId)
+        && existing().authorUid == request.auth.uid
+        && existing().status == 'draft';
+    }
+
+    match /submissionHistory/{historyId} {
+      allow get: if isValidId(historyId)
+        && isVerifiedUser()
+        && (
+          isAdmin()
+          || resource == null
+          || existing().authorUid == request.auth.uid
+          || isEditorForUniversity(existing().universityId)
+        );
+      allow list: if isVerifiedUser()
+        && (
+          isAdmin()
+          || existing().authorUid == request.auth.uid
+          || isEditorForUniversity(existing().universityId)
+        );
+
+      allow create: if isVerifiedUser()
+        && isValidId(historyId)
+        && isValidSubmissionHistory(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/submissions/$(incoming().submissionId))
+        && getAfter(/databases/$(database)/documents/submissions/$(incoming().submissionId)).data.authorUid == incoming().authorUid
+        && getAfter(/databases/$(database)/documents/submissions/$(incoming().submissionId)).data.universityId == incoming().universityId
+        && getAfter(/databases/$(database)/documents/submissions/$(incoming().submissionId)).data.status == incoming().toStatus
+        && (
+          (
+            isContributor()
+            && incoming().authorUid == request.auth.uid
+            && incoming().action in ['created_draft', 'submitted', 'resubmitted']
+            && incoming().toStatus in ['draft', 'submitted']
+          )
+          || isAdmin()
+          || isEditorForUniversity(incoming().universityId)
+        );
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // ISOLATED INTERNAL EDITORIAL NOTES & PRIVATE RECIPIENT NOTIFICATIONS
+    // =========================================================================
+    match /submissionInternalNotes/{noteId} {
+      allow get: if isValidId(noteId)
+        && isVerifiedUser()
+        && (isAdmin() || (resource != null && isEditorForUniversity(existing().universityId)));
+      allow list: if isVerifiedUser()
+        && (isAdmin() || isEditorForUniversity(existing().universityId));
+
+      allow create: if isVerifiedUser()
+        && isValidId(noteId)
+        && isValidInternalNote(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (isAdmin() || isEditorForUniversity(incoming().universityId))
+        && exists(/databases/$(database)/documents/submissions/$(incoming().submissionId));
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId)
+        && isVerifiedUser()
+        && (isAdmin() || resource == null || existing().recipientUid == request.auth.uid);
+      allow list: if isVerifiedUser()
+        && (isAdmin() || existing().recipientUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().isRead == false
+        && incoming().createdAt == request.time
+        && (isAdmin() || isEditorForUniversity(incoming().universityId));
+
+      allow update: if isVerifiedUser()
+        && isValidId(notificationId)
+        && existing().recipientUid == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+        && incoming().isRead is bool;
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // APPEND-ONLY EDITORIAL AUDIT LOGS & NON-SECRET APP CONFIG
+    // =========================================================================
+    match /editorialAuditLogs/{logId} {
+      allow get: if isValidId(logId)
+        && isVerifiedUser()
+        && (isAdmin() || (resource != null && ('universityId' in existing()) && isEditorForUniversity(existing().universityId)));
+      allow list: if isVerifiedUser()
+        && (isAdmin() || (('universityId' in existing()) && isEditorForUniversity(existing().universityId)));
+
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (isAdmin() || (('universityId' in incoming()) && incoming().universityId != '' && isEditorForUniversity(incoming().universityId)));
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId) && (configId == 'publicSettings' || configId == 'bootstrapStatus' || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(configId)
+        && isValidAppConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && isValidId(configId)
+        && isValidAppConfig(incoming())
+        && incoming().key == existing().key
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'defaultUniversityId', 'updatedBy', 'updatedAt'])
+        && isAdmin();
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // COMMUNITY COMMENTS & STRICTLY ISOLATED GUEST EMAIL STORAGE
+    // =========================================================================
+    match /comments/{commentId} {
+      allow get: if isValidId(commentId)
+        && (
+          isAdmin()
+          || resource == null
+          || existing().status == 'visible'
+          || (isVerifiedUser() && (('authorUid' in existing()) && existing().authorUid == request.auth.uid))
+          || isEditorForUniversity(existing().universityId)
+        );
+      allow list: if existing().status == 'visible'
+        || isAdmin()
+        || (isVerifiedUser() && (('authorUid' in existing()) && existing().authorUid == request.auth.uid))
+        || isEditorForUniversity(existing().universityId);
+
+      allow create: if isValidId(commentId)
+        && isValidComment(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && !('moderatedBy' in incoming())
+        && !('moderationReason' in incoming())
+        && !('moderatedAt' in incoming())
+        && exists(/databases/$(database)/documents/articles/$(incoming().articleId))
+        && get(/databases/$(database)/documents/articles/$(incoming().articleId)).data.status == 'published'
+        && get(/databases/$(database)/documents/articles/$(incoming().articleId)).data.universityId == incoming().universityId
+        && (
+          // Action 1: Verified registered member comment publishes immediately as visible
+          (
+            isVerifiedUser()
+            && incoming().authorType == 'member'
+            && ('authorUid' in incoming())
+            && incoming().authorUid == request.auth.uid
+            && incoming().status == 'visible'
+          )
+          ||
+          // Action 2: Guest comment always enters moderation (pending) with isolated private email record
+          (
+            incoming().authorType == 'guest'
+            && !('authorUid' in incoming())
+            && incoming().status == 'pending'
+            && existsAfter(/databases/$(database)/documents/guestCommentPrivate/$(commentId))
+            && getAfter(/databases/$(database)/documents/guestCommentPrivate/$(commentId)).data.commentId == commentId
+            && getAfter(/databases/$(database)/documents/guestCommentPrivate/$(commentId)).data.articleId == incoming().articleId
+          )
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(commentId)
+        && isValidComment(incoming())
+        && incoming().articleId == existing().articleId
+        && incoming().universityId == existing().universityId
+        && incoming().authorType == existing().authorType
+        && incoming().authorUsernameSnapshot == existing().authorUsernameSnapshot
+        && incoming().body == existing().body
+        && incoming().createdAt == existing().createdAt
+        && incoming().moderatedBy == request.auth.uid
+        && incoming().moderatedAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'moderatedBy',
+          'moderationReason',
+          'moderatedAt',
+          'updatedAt'
+        ])
+        && (isAdmin() || isEditorForUniversity(existing().universityId));
+
+      allow delete: if false;
+    }
+
+    match /guestCommentPrivate/{commentId} {
+      allow get: if isValidId(commentId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(commentId)
+        && isValidGuestCommentPrivate(incoming(), commentId)
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/articles/$(incoming().articleId))
+        && get(/databases/$(database)/documents/articles/$(incoming().articleId)).data.status == 'published'
+        && existsAfter(/databases/$(database)/documents/comments/$(commentId))
+        && getAfter(/databases/$(database)/documents/comments/$(commentId)).data.authorType == 'guest'
+        && getAfter(/databases/$(database)/documents/comments/$(commentId)).data.status == 'pending'
+        && getAfter(/databases/$(database)/documents/comments/$(commentId)).data.articleId == incoming().articleId;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // MEMBER LIKES & PRIVATE BOOKMARKS (DETERMINISTIC IDs)
+    // =========================================================================
+    match /likes/{likeId} {
+      allow get: if isValidId(likeId)
+        && isVerifiedUser()
+        && (isAdmin() || resource == null || existing().uid == request.auth.uid);
+      allow list: if isVerifiedUser()
+        && (isAdmin() || existing().uid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(likeId)
+        && isValidArticleLike(incoming(), likeId)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/articles/$(incoming().articleId))
+        && get(/databases/$(database)/documents/articles/$(incoming().articleId)).data.status == 'published'
+        && get(/databases/$(database)/documents/articles/$(incoming().articleId)).data.universityId == incoming().universityId;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(likeId)
+        && existing().uid == request.auth.uid;
+    }
+
+    match /bookmarks/{bookmarkId} {
+      allow get: if isValidId(bookmarkId)
+        && isVerifiedUser()
+        && (isAdmin() || resource == null || existing().uid == request.auth.uid);
+      allow list: if isVerifiedUser()
+        && (isAdmin() || existing().uid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(bookmarkId)
+        && isValidArticleBookmark(incoming(), bookmarkId)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/articles/$(incoming().articleId))
+        && get(/databases/$(database)/documents/articles/$(incoming().articleId)).data.status == 'published'
+        && get(/databases/$(database)/documents/articles/$(incoming().articleId)).data.universityId == incoming().universityId;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(bookmarkId)
+        && existing().uid == request.auth.uid;
+    }
+
+    // =========================================================================
+    // CONTENT REPORTING & RESTRICTED MODERATION QUEUE
+    // =========================================================================
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId)
+        && isVerifiedUser()
+        && (isAdmin() || (resource != null && isEditorForUniversity(existing().universityId)));
+      allow list: if isVerifiedUser()
+        && (isAdmin() || isEditorForUniversity(existing().universityId));
+
+      allow create: if isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().status == 'open'
+        && !('resolutionNote' in incoming())
+        && !('resolvedBy' in incoming())
+        && !('resolvedAt' in incoming())
+        && (!('reporterUid' in incoming()) || (isSignedIn() && incoming().reporterUid == request.auth.uid))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/articles/$(incoming().articleId))
+        && get(/databases/$(database)/documents/articles/$(incoming().articleId)).data.status == 'published'
+        && get(/databases/$(database)/documents/articles/$(incoming().articleId)).data.universityId == incoming().universityId
+        && (
+          (incoming().targetType == 'article' && incoming().targetId == incoming().articleId)
+          || (
+            incoming().targetType == 'comment'
+            && exists(/databases/$(database)/documents/comments/$(incoming().targetId))
+            && get(/databases/$(database)/documents/comments/$(incoming().targetId)).data.articleId == incoming().articleId
+            && get(/databases/$(database)/documents/comments/$(incoming().targetId)).data.status == 'visible'
+          )
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().universityId == existing().universityId
+        && incoming().targetType == existing().targetType
+        && incoming().targetId == existing().targetId
+        && incoming().articleId == existing().articleId
+        && incoming().reason == existing().reason
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          !(incoming().status in ['actioned', 'dismissed'])
+          || (incoming().resolvedBy == request.auth.uid && incoming().resolvedAt == request.time)
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'resolutionNote',
+          'resolvedBy',
+          'resolvedAt',
+          'updatedAt'
+        ])
+        && (isAdmin() || isEditorForUniversity(existing().universityId));
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // EDITOR-MANAGED CAMPUS EVENTS & STUDENT BUSINESSES
+    // =========================================================================
+    match /events/{eventId} {
+      allow get: if isValidId(eventId)
+        && (
+          isAdmin()
+          || resource == null
+          || existing().status == 'published'
+          || isEditorForUniversity(existing().universityId)
+        );
+      allow list: if existing().status == 'published'
+        || isAdmin()
+        || isEditorForUniversity(existing().universityId);
+
+      allow create: if isVerifiedUser()
+        && isValidId(eventId)
+        && isValidCampusEvent(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isEditorForUniversity(incoming().universityId))
+        && exists(/databases/$(database)/documents/universities/$(incoming().universityId))
+        && hasValidOptionalCampusRef(incoming());
+
+      allow update: if isVerifiedUser()
+        && isValidId(eventId)
+        && isValidCampusEvent(incoming())
+        && incoming().universityId == existing().universityId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().status != 'archived' || isAdmin())
+        && hasValidOptionalCampusRef(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'campusId',
+          'title',
+          'summary',
+          'description',
+          'organizer',
+          'venue',
+          'startAt',
+          'endAt',
+          'imageUrl',
+          'publicContact',
+          'registrationUrl',
+          'status',
+          'updatedAt'
+        ])
+        && (isAdmin() || isEditorForUniversity(existing().universityId));
+
+      allow delete: if false;
+    }
+
+    match /businesses/{businessId} {
+      allow get: if isValidId(businessId)
+        && (
+          isAdmin()
+          || resource == null
+          || existing().status == 'published'
+          || isEditorForUniversity(existing().universityId)
+        );
+      allow list: if existing().status == 'published'
+        || isAdmin()
+        || isEditorForUniversity(existing().universityId);
+
+      allow create: if isVerifiedUser()
+        && isValidId(businessId)
+        && isValidStudentBusiness(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isEditorForUniversity(incoming().universityId))
+        && exists(/databases/$(database)/documents/universities/$(incoming().universityId))
+        && hasValidOptionalCampusRef(incoming());
+
+      allow update: if isVerifiedUser()
+        && isValidId(businessId)
+        && isValidStudentBusiness(incoming())
+        && incoming().universityId == existing().universityId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().status != 'archived' || isAdmin())
+        && hasValidOptionalCampusRef(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'campusId',
+          'name',
+          'categoryLabel',
+          'summary',
+          'description',
+          'locationLabel',
+          'logoUrl',
+          'publicContact',
+          'websiteUrl',
+          'status',
+          'updatedAt'
+        ])
+        && (isAdmin() || isEditorForUniversity(existing().universityId));
+
+      allow delete: if false;
+    }
+  }
+}

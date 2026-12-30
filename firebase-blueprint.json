@@ -1,0 +1,1302 @@
+{
+  "entities": {
+    "University": {
+      "title": "University",
+      "description": "Institution supported by Student Voice Media.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "shortName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "slug", "status", "createdAt", "updatedAt"]
+    },
+    "Campus": {
+      "title": "Campus",
+      "description": "A campus belonging to a parent university.",
+      "type": "object",
+      "properties": {
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "locationLabel": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["universityId", "name", "slug", "status", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Editorial content category.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "shortLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "shortLabel", "slug", "sortOrder", "status", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Publicly displayable user profile without private email or credentials.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "usernameLower": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "accountType": {
+          "type": "string",
+          "enum": ["sdu_student", "graduate_alumnus", "university_staff", "general_community"]
+        },
+        "universityId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "campusId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "profileVisibility": {
+          "type": "string",
+          "enum": ["public", "limited"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "usernameLower",
+        "accountType",
+        "profileVisibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Atomic unique username reservation mapping usernameLower to owner UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "PrivateUser": {
+      "title": "PrivateUser",
+      "description": "Private account email and account security metadata isolated from public profiles.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "emailVerified": {
+          "type": "boolean"
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["active", "suspended", "pending_deletion", "deleted"]
+        },
+        "termsAcceptedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "emailVerified",
+        "accountStatus",
+        "termsAcceptedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserRoleRecord": {
+      "title": "UserRoleRecord",
+      "description": "Trusted role assignments and institution scope for RBAC.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roles": {
+          "type": "array",
+          "description": "Bounded list of assigned roles (1 to 5 items)."
+        },
+        "universityScopes": {
+          "type": "array",
+          "description": "Bounded list of scoped university IDs (0 to 10 items)."
+        },
+        "globalAdmin": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "roles", "universityScopes", "globalAdmin", "updatedBy", "updatedAt"]
+    },
+    "CorrespondentAssignment": {
+      "title": "CorrespondentAssignment",
+      "description": "Explicit campus correspondent assignment scoped to a university and campus.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "campusId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused", "ended"]
+        },
+        "assignedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assignedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "universityId", "campusId", "status", "assignedBy", "assignedAt"]
+    },
+    "EditorialAuditLog": {
+      "title": "EditorialAuditLog",
+      "description": "Append-only record of privileged editorial and administrative actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorRoleSnapshot": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "universityId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "action": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "targetType": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["actorUid", "actorRoleSnapshot", "action", "targetType", "targetId", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Non-secret operational configuration and seed sentinel records.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "seeded": {
+          "type": "boolean"
+        },
+        "defaultUniversityId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["key", "updatedBy", "updatedAt"]
+    },
+    "Article": {
+      "title": "Article",
+      "description": "Editorially controlled article record for the Student Voice Media public edition.",
+      "type": "object",
+      "properties": {
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "campusId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 180
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 420
+        },
+        "body": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 30000
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUsernameSnapshot": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "editorUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "coverImageUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "coverImageCaption": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "coverImageAlt": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "media": {
+          "type": "array",
+          "description": "Bounded list of approved supporting media items (up to 6)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published", "archived", "unpublished"]
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "readingTimeMinutes": {
+          "type": "number"
+        },
+        "linkedSubmissionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "viewCount": {
+          "type": "number"
+        },
+        "likeCount": {
+          "type": "number"
+        },
+        "commentCount": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "universityId",
+        "title",
+        "slug",
+        "summary",
+        "body",
+        "categoryId",
+        "authorUid",
+        "authorUsernameSnapshot",
+        "status",
+        "featured",
+        "pinned",
+        "readingTimeMinutes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Private contributor draft and submitted story awaiting editorial review. Never publicly readable.",
+      "type": "object",
+      "properties": {
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "campusId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUsernameSnapshot": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 180
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 420
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 30000
+        },
+        "coverImageUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "coverImageAlt": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "coverImageCaption": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "media": {
+          "type": "array",
+          "description": "Bounded list of supporting media attachment references (up to 6)."
+        },
+        "sources": {
+          "type": "array",
+          "description": "Bounded list of source/reference citations (up to 10)."
+        },
+        "editorialDeclarationAccepted": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "submitted", "under_review", "revision_requested", "approved", "rejected", "published"]
+        },
+        "assignedEditorUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "editorFeedback": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "rejectionReason": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "linkedArticleId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewStartedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "approvedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "universityId",
+        "authorUid",
+        "authorUsernameSnapshot",
+        "categoryId",
+        "title",
+        "editorialDeclarationAccepted",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubmissionHistory": {
+      "title": "SubmissionHistory",
+      "description": "Append-only contributor-visible status transition history. Strictly excludes editor-only internal notes.",
+      "type": "object",
+      "properties": {
+        "submissionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorRoleSnapshot": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "action": {
+          "type": "string",
+          "enum": ["created_draft", "submitted", "resubmitted", "review_started", "revision_requested", "approved", "rejected", "published", "note"]
+        },
+        "fromStatus": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "toStatus": {
+          "type": "string",
+          "enum": ["draft", "submitted", "under_review", "revision_requested", "approved", "rejected", "published"]
+        },
+        "feedback": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "submissionId",
+        "universityId",
+        "authorUid",
+        "actorUid",
+        "actorRoleSnapshot",
+        "action",
+        "toStatus",
+        "createdAt"
+      ]
+    },
+    "SubmissionInternalNote": {
+      "title": "SubmissionInternalNote",
+      "description": "Editor-only internal note isolated from contributor-readable submissions and history.",
+      "type": "object",
+      "properties": {
+        "submissionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUsernameSnapshot": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["submissionId", "universityId", "authorUid", "authorUsernameSnapshot", "body", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Private in-app notification for a single recipient created by authorised editorial or admin actions.",
+      "type": "object",
+      "properties": {
+        "recipientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["submission_review_started", "submission_revision", "submission_approved", "submission_rejected", "story_published"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 400
+        },
+        "targetPath": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "isRead": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["recipientUid", "universityId", "type", "title", "message", "isRead", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Publicly renderable article comment record. Strictly excludes guest or member email addresses.",
+      "type": "object",
+      "properties": {
+        "articleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "campusId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "authorType": {
+          "type": "string",
+          "enum": ["member", "guest"]
+        },
+        "authorUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "authorUsernameSnapshot": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "visible", "hidden", "removed"]
+        },
+        "moderatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "moderationReason": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "moderatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["articleId", "universityId", "authorType", "authorUsernameSnapshot", "body", "status", "createdAt", "updatedAt"]
+    },
+    "GuestCommentPrivate": {
+      "title": "GuestCommentPrivate",
+      "description": "Write-only private email store for guest comments. Readable only by verified global administrators.",
+      "type": "object",
+      "properties": {
+        "commentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "articleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["commentId", "articleId", "email", "createdAt"]
+    },
+    "ArticleLike": {
+      "title": "ArticleLike",
+      "description": "Deterministic member like record keyed by articleId_uid.",
+      "type": "object",
+      "properties": {
+        "articleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["articleId", "universityId", "uid", "createdAt"]
+    },
+    "ArticleBookmark": {
+      "title": "ArticleBookmark",
+      "description": "Private member bookmark record keyed by articleId_uid.",
+      "type": "object",
+      "properties": {
+        "articleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "articleSlug": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["articleId", "articleSlug", "universityId", "uid", "createdAt"]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "Moderation report filed against a published article or visible comment.",
+      "type": "object",
+      "properties": {
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["article", "comment"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "articleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["harassment", "spam", "misinformation", "hate_speech", "privacy", "other"]
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "reporterUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "reviewing", "actioned", "dismissed"]
+        },
+        "resolutionNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "resolvedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "resolvedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["universityId", "targetType", "targetId", "articleId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "CampusEvent": {
+      "title": "CampusEvent",
+      "description": "Editor-managed event listing for Southern Delta University campuses.",
+      "type": "object",
+      "properties": {
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "campusId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 320
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "organizer": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "venue": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "startAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "publicContact": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "registrationUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published", "archived"]
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["universityId", "title", "summary", "organizer", "venue", "startAt", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StudentBusiness": {
+      "title": "StudentBusiness",
+      "description": "Editor-approved student business directory spotlight.",
+      "type": "object",
+      "properties": {
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "campusId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "categoryLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 320
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "locationLabel": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "publicContact": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "websiteUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published", "archived"]
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["universityId", "name", "categoryLabel", "summary", "status", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/universities/{universityId}": {
+      "schema": { "$ref": "#/entities/University" },
+      "description": "Institution directory starting with Southern Delta University (sdu)."
+    },
+    "/campuses/{campusId}": {
+      "schema": { "$ref": "#/entities/Campus" },
+      "description": "Campus records scoped by universityId (ozoro, orerokpe)."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Six primary editorial content categories."
+    },
+    "/publicProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public-facing user profiles keyed by Firebase Auth UID (no emails)."
+    },
+    "/usernames/{usernameLower}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Atomic unique username claims mapped to owner UID."
+    },
+    "/privateUsers/{uid}": {
+      "schema": { "$ref": "#/entities/PrivateUser" },
+      "description": "Private account records containing email and security status (owner or admin only)."
+    },
+    "/userRoles/{uid}": {
+      "schema": { "$ref": "#/entities/UserRoleRecord" },
+      "description": "Trusted RBAC role assignments and institution scopes."
+    },
+    "/correspondentAssignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/CorrespondentAssignment" },
+      "description": "Campus correspondent assignments scoped to university and campus."
+    },
+    "/editorialAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/EditorialAuditLog" },
+      "description": "Append-only audit log for administrative and editorial actions."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Non-secret operational configuration and seed sentinel documents."
+    },
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/Article" },
+      "description": "Editorial article records; only status == published articles are publicly readable."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Private contributor drafts and submitted stories readable only by owner, scoped editors, or admins."
+    },
+    "/submissionHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/SubmissionHistory" },
+      "description": "Append-only contributor-visible submission transition history without internal editorial notes."
+    },
+    "/submissionInternalNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/SubmissionInternalNote" },
+      "description": "Editor- and admin-only internal notes strictly isolated from contributors."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Private recipient-only notifications generated by editorial actions."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Publicly readable visible article comments; strictly excludes emails."
+    },
+    "/guestCommentPrivate/{commentId}": {
+      "schema": { "$ref": "#/entities/GuestCommentPrivate" },
+      "description": "Private guest commenter emails isolated from public comments and routine moderation."
+    },
+    "/likes/{likeId}": {
+      "schema": { "$ref": "#/entities/ArticleLike" },
+      "description": "Deterministic member like records (articleId_uid)."
+    },
+    "/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/ArticleBookmark" },
+      "description": "Private member saved-story bookmarks (articleId_uid)."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "Moderation reports visible only to authorised editors and admins."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/CampusEvent" },
+      "description": "Editor-managed campus event listings."
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/StudentBusiness" },
+      "description": "Editor-managed student business directory spotlights."
+    }
+  }
+}
